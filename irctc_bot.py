@@ -88,8 +88,8 @@ class IRCTCBot:
             raise ValueError("Browser mein CAPTCHA field empty hai.")
         await self.page.click("#signInBtn")
         await self.page.wait_for_selector("#loginSuccess:not(.hidden)")
-        self.log("Login demo complete.")
-        self.status("Login complete - browser review ke liye open hai.")
+        self.log("Login complete.")
+        self.status("Login complete - ab train details auto-fill hongi...")
 
     async def run_login_demo(self, username: str, password: str):
         try:
@@ -99,6 +99,40 @@ class IRCTCBot:
             await self.fill_login_form(username, password)
             await self.wait_for_manual_captcha()
             await self.submit_login()
+            await self.keep_open_for_review()
+        except Exception as exc:
+            self.log(f"ERROR: {exc}")
+            self.status(f"Error: {exc}")
+        finally:
+            await self.close()
+            self.log("Browser band ho gaya.")
+
+    async def run_full_flow(self, username: str, password: str, booking: Dict):
+        """Run one continuous browser flow: login, train selection, then passenger autofill."""
+        try:
+            self.stop_requested = False
+            await self.launch()
+
+            # Step 1: login
+            await self.open_login_demo()
+            await self.fill_login_form(username, password)
+            await self.wait_for_manual_captcha()
+            await self.submit_login()
+
+            if self.stop_requested:
+                raise RuntimeError("User ne process stop kiya.")
+
+            # Step 2: after login, fill train details in the same browser session
+            self.log("Login successful. Ab train details fill hongi.")
+            await self.open_booking_demo()
+            await self.fill_search_form(booking)
+            await self.select_train_and_book(booking)
+
+            if self.stop_requested:
+                raise RuntimeError("User ne process stop kiya.")
+
+            # Step 3: passenger page opens and details are filled automatically
+            await self.fill_passenger_form(booking)
             await self.keep_open_for_review()
         except Exception as exc:
             self.log(f"ERROR: {exc}")

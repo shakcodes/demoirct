@@ -123,7 +123,7 @@ class IRCTCApp:
         btn_frame.pack(fill=tk.X, pady=14)
 
         self.login_start_btn = ttk.Button(
-            btn_frame, text="▶ START LOGIN", command=self.start_login,
+            btn_frame, text="Start Login", command=self.start_login,
             style="Action.TButton", width=18,
         )
         self.login_start_btn.pack(side=tk.LEFT, padx=(0, 8))
@@ -148,12 +148,12 @@ class IRCTCApp:
         tk.Label(
             info,
             text=(
-                "1. Username and Password enter karo\n"
-                "2. START LOGIN click karo\n"
-                "3. Login page alag browser page mein open hogi aur credentials auto-fill honge\n"
-                "4. CAPTCHA browser mein manually fill karo\n"
-                "5. GUI mein CAPTCHA FILLED click karo\n"
-                "6. Login demo complete hoga"
+                "1. Booking Form tab mein journey, train aur passenger details pehle set karo\n"
+                "2. Username aur Password enter karke Start Login click karo\n"
+                "3. Login page open hogi aur credentials auto-fill honge\n"
+                "4. CAPTCHA browser mein manually fill karke CAPTCHA FILLED click karo\n"
+                "5. Login successful hone ke baad train details automatically fill hongi\n"
+                "6. Selected train/class open hoga aur passenger page par details auto-fill hongi"
             ),
             bg="#1a1a3e", fg="#c9c9dc", justify=tk.LEFT, font=("Segoe UI", 10),
         ).pack(anchor=tk.W)
@@ -175,7 +175,6 @@ class IRCTCApp:
         self.create_journey_box()
         self.create_contact_box()
         self.create_passenger_box()
-        self.create_booking_buttons()
 
     def create_journey_box(self):
         box = tk.LabelFrame(
@@ -241,20 +240,6 @@ class IRCTCApp:
                 self.passenger_box, text=text, bg="#1a1a3e", fg="#ffd700",
                 font=("Segoe UI", 9, "bold"),
             ).grid(row=0, column=idx, padx=4, pady=4, sticky="w")
-
-    def create_booking_buttons(self):
-        frame = tk.Frame(self.booking_content, bg="#0f0f23")
-        frame.pack(fill=tk.X, padx=10, pady=15)
-        self.booking_start_btn = ttk.Button(
-            frame, text="▶ START BOOKING FORM", command=self.start_booking,
-            style="Action.TButton", width=24,
-        )
-        self.booking_start_btn.pack(side=tk.LEFT, padx=6)
-        self.booking_stop_btn = ttk.Button(
-            frame, text="⏹ STOP / CLOSE", command=self.stop_bot,
-            style="Stop.TButton", width=18, state=tk.DISABLED,
-        )
-        self.booking_stop_btn.pack(side=tk.LEFT, padx=6)
 
     def add_entry(self, parent, label, default, row, col):
         tk.Label(parent, text=label, bg="#1a1a3e", fg="#e0e0e0").grid(row=row, column=col, sticky="w", padx=6, pady=(6, 2))
@@ -363,9 +348,7 @@ class IRCTCApp:
     def set_running(self, mode):
         running = mode is not None
         self.login_start_btn.config(state=tk.DISABLED if running else tk.NORMAL)
-        self.booking_start_btn.config(state=tk.DISABLED if running else tk.NORMAL)
         self.login_stop_btn.config(state=tk.NORMAL if running else tk.DISABLED)
-        self.booking_stop_btn.config(state=tk.NORMAL if running else tk.DISABLED)
         if not running:
             self.captcha_btn.config(state=tk.DISABLED)
 
@@ -376,10 +359,18 @@ class IRCTCApp:
             messagebox.showwarning("Missing Fields", "Username aur Password dono enter karo.")
             return
 
-        self.set_running("login")
+        self.rebuild_passenger_rows()
+        try:
+            booking = self.collect_booking_data()
+        except ValueError as exc:
+            messagebox.showwarning("Check Booking Form", str(exc))
+            self.notebook.select(self.booking_tab)
+            return
+
+        self.set_running("full_flow")
         self.log_box.delete(1.0, tk.END)
         self.log("=" * 45)
-        self.log("LOGIN FLOW START")
+        self.log("LOGIN → TRAIN → PASSENGER FLOW START")
         self.log("=" * 45)
 
         self.bot = IRCTCBot(
@@ -388,14 +379,14 @@ class IRCTCApp:
             captcha_callback=self.captcha_alert,
         )
         self.bot_thread = threading.Thread(
-            target=self.run_login_async,
-            args=(username, password),
+            target=self.run_full_flow_async,
+            args=(username, password, booking),
             daemon=True,
         )
         self.bot_thread.start()
 
-    def run_login_async(self, username, password):
-        asyncio.run(self.bot.run_login_demo(username, password))
+    def run_full_flow_async(self, username, password, booking):
+        asyncio.run(self.bot.run_full_flow(username, password, booking))
         self.root.after(0, self.reset_ui)
 
     def captcha_filled(self):
@@ -404,38 +395,11 @@ class IRCTCApp:
             self.log(">>> CAPTCHA filled signal diya gaya.")
             self.captcha_btn.config(state=tk.DISABLED)
 
-    def start_booking(self):
-        self.rebuild_passenger_rows()
-        try:
-            booking = self.collect_booking_data()
-        except ValueError as exc:
-            messagebox.showwarning("Check Fields", str(exc))
-            return
-
-        self.set_running("booking")
-        self.log_box.delete(1.0, tk.END)
-        self.log("=" * 45)
-        self.log("BOOKING FORM FLOW START")
-        self.log("=" * 45)
-
-        self.bot = IRCTCBot(log_callback=self.log, status_callback=self.status)
-        self.bot_thread = threading.Thread(
-            target=self.run_booking_async,
-            args=(booking,),
-            daemon=True,
-        )
-        self.bot_thread.start()
-
-    def run_booking_async(self, booking):
-        asyncio.run(self.bot.run_booking_demo(booking))
-        self.root.after(0, self.reset_ui)
-
     def stop_bot(self):
         if self.bot:
             self.bot.request_stop()
             self.log(">>> STOP signal bheja gaya...")
         self.login_stop_btn.config(state=tk.DISABLED)
-        self.booking_stop_btn.config(state=tk.DISABLED)
 
     def reset_ui(self):
         self.set_running(None)
